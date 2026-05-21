@@ -1,0 +1,46 @@
+[
+  {
+    "uid": "3EcGWHGmn1Xe0FZCiSbQS5B7d5h2",
+    "name": "Harshal Goyal",
+    "email": "harshalgoyal870@gmail.com",
+    "lastLogin": "2026-05-17T19:47:45.620Z",
+    "createdAt": "2026-05-17T19:47:08.392Z",
+    "updatedAt": "2026-05-17T19:47:45.639Z"
+  },
+  {
+    "uid": "P3TMMAZuyXWYXjr9m8KaprYyaOe2",
+    "name": "Harshal Goyal",
+    "email": "goyalharshal42@gmail.com",
+    "lastLogin": "2026-05-21T13:05:07.502Z",
+    "createdAt": "2026-05-17T19:24:38.526Z",
+    "updatedAt": "2026-05-21T13:05:10.852Z",
+    "savedIds": [
+      "j-csv-medivet---partners-3-mpa70z57",
+      "j-csv-tomtom-13-mpa70z58",
+      "j-csv-pwc-ireland-1-mpa70z56",
+      "j-csv-optiver-2-mpa70z56",
+      "j-csv-citi-ireland-23-mpa70z58",
+      "j-csv-zalando-se-15-mpa70z58"
+    ]
+  },
+  {
+    "uid": "JbBlNfMIgTUx9BQTNT0PfJUjGCf1",
+    "name": "Test Antigravity User",
+    "email": "test_user_antigravity_123@gyd.com",
+    "lastLogin": "2026-05-17T04:56:51.537Z",
+    "createdAt": "2026-05-17T04:56:50.290Z",
+    "updatedAt": "2026-05-17T04:56:51.551Z"
+  },
+  {
+    "uid": "kh52RFWL6oNuY4RX6W5hakRWo3j1",
+    "name": "Harshal",
+    "email": "makemyappbusiness@gmail.com",
+    "lastLogin": "2026-05-17T05:07:54.249Z",
+    "createdAt": "2026-05-17T04:56:38.013Z",
+    "updatedAt": "2026-05-17T05:07:54.283Z",
+    "savedIds": [
+      "j-csv-44",
+      "j-csv-20"
+    ]
+  }
+]
