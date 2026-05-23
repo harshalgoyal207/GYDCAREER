@@ -166,25 +166,25 @@ export async function checkJobStatus(job: IJob, browser: any): Promise<CheckResu
     
     const errMsg = (error.message || "").toLowerCase();
     
-    // If it's a domain/network error, treat the site as dead and the job as closed
-    if (errMsg.includes('net::err_name_not_resolved') || 
-        errMsg.includes('net::err_connection_refused') || 
-        errMsg.includes('net::err_connection_timed_out') || 
-        errMsg.includes('net::err_aborted') ||
-        errMsg.includes('dns_probe_finished_nxdomain') ||
-        errMsg.includes('timeout')) {
+    // Treat any network-level error as a dead link (job closed)
+    if (errMsg.includes('net::') || 
+        errMsg.includes('err_') || 
+        errMsg.includes('dns') || 
+        errMsg.includes('timeout') ||
+        errMsg.includes('unreachable') ||
+        errMsg.includes('not resolved')) {
       return {
         jobId: job.id,
         url: job.applyUrl,
         status: "closed",
-        reason: `Site unreachable or timeout: ${error.message}`
+        reason: `Site unreachable: ${error.message}`
       };
     }
 
     return {
       jobId: job.id,
       url: job.applyUrl,
-      status: "failed",
+      status: "failed", // Infrastructure errors like "Target closed" stay as failed so they retry
       reason: error.message || "Unknown error during Puppeteer sweep"
     };
   } finally {
