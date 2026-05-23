@@ -182,7 +182,7 @@ export async function checkJobStatus(job: IJob, browser: any): Promise<CheckResu
  * Runs a sweep over all active jobs in MongoDB.
  * Checks them in parallel batches for memory optimization.
  */
-export async function runJobCheckerSweep(concurrencyLimit: number = 3): Promise<{
+export async function runJobCheckerSweep(concurrencyLimit: number = 3, dryRun: boolean = false): Promise<{
   totalChecked: number;
   closedCount: number;
   failedCount: number;
@@ -195,7 +195,7 @@ export async function runJobCheckerSweep(concurrencyLimit: number = 3): Promise<
     ? await LocalDb.find({ status: "active" })
     : await Job.find({ status: "active" });
 
-  console.log(`[CHECKER] Starting sweep of ${activeJobs.length} active jobs...`);
+  console.log(`[CHECKER] Starting sweep of ${activeJobs.length} active jobs... (dryRun=${dryRun})`);
 
   if (activeJobs.length === 0) {
     return { totalChecked: 0, closedCount: 0, failedCount: 0, results: [] };
@@ -230,7 +230,8 @@ export async function runJobCheckerSweep(concurrencyLimit: number = 3): Promise<
           await new Promise((resolve) => setTimeout(resolve, 3000)); // wait 3s before retry
           check = await checkJobStatus(job, browser);
         }
-        return { job, check };
+        // Include full job object in the returned result for frontend display
+        return { job, check: { ...check, jobTitle: job.title, jobCompany: job.company } };
       });
 
       const batchResults = await Promise.all(batchPromises);
@@ -243,53 +244,57 @@ export async function runJobCheckerSweep(concurrencyLimit: number = 3): Promise<
           closedCount++;
           console.log(`[CHECKER] ❌ Job "${job.title}" at ${job.company} detected as CLOSED. Reason: ${check.reason}`);
           
-          if (global.useLocalFallback) {
-            await LocalDb.updateOne(
-              { id: job.id },
-              {
-                $set: {
-                  status: "closed",
-                  active: false,
-                  lastCheckedAt: new Date(),
-                  detectionReason: check.reason
+          if (!dryRun) {
+            if (global.useLocalFallback) {
+              await LocalDb.updateOne(
+                { id: job.id },
+                {
+                  $set: {
+                    status: "closed",
+                    active: false,
+                    lastCheckedAt: new Date(),
+                    detectionReason: check.reason
+                  }
                 }
-              }
-            );
-          } else {
-            await Job.updateOne(
-              { id: job.id },
-              {
-                $set: {
-                  status: "closed",
-                  active: false, // hide from default queries
-                  lastCheckedAt: new Date(),
-                  detectionReason: check.reason
+              );
+            } else {
+              await Job.updateOne(
+                { id: job.id },
+                {
+                  $set: {
+                    status: "closed",
+                    active: false, // hide from default queries
+                    lastCheckedAt: new Date(),
+                    detectionReason: check.reason
+                  }
                 }
-              }
-            );
+              );
+            }
           }
         } else if (check.status === "active") {
           // Update last checked timestamp
-          if (global.useLocalFallback) {
-            await LocalDb.updateOne(
-              { id: job.id },
-              {
-                $set: {
-                  lastCheckedAt: new Date(),
-                  detectionReason: "Verified active"
+          if (!dryRun) {
+            if (global.useLocalFallback) {
+              await LocalDb.updateOne(
+                { id: job.id },
+                {
+                  $set: {
+                    lastCheckedAt: new Date(),
+                    detectionReason: "Verified active"
+                  }
                 }
-              }
-            );
-          } else {
-            await Job.updateOne(
-              { id: job.id },
-              {
-                $set: {
-                  lastCheckedAt: new Date(),
-                  detectionReason: "Verified active"
+              );
+            } else {
+              await Job.updateOne(
+                { id: job.id },
+                {
+                  $set: {
+                    lastCheckedAt: new Date(),
+                    detectionReason: "Verified active"
+                  }
                 }
-              }
-            );
+              );
+            }
           }
         } else {
           failedCount++;
@@ -304,7 +309,7 @@ export async function runJobCheckerSweep(concurrencyLimit: number = 3): Promise<
   }
 
   // Automatically purge closed jobs if any were detected in this sweep
-  if (closedCount > 0) {
+  if (closedCount > 0 && !dryRun) {
     console.log(`[CHECKER] Automatically purging ${closedCount} closed jobs from database...`);
     try {
       if (global.useLocalFallback) {
