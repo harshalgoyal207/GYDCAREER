@@ -164,28 +164,13 @@ export async function checkJobStatus(job: IJob, browser: any): Promise<CheckResu
   } catch (error: any) {
     console.error(`[CHECKER] Error checking job ${job.id}:`, error.message);
     
-    const errMsg = (error.message || "").toLowerCase();
-    
-    // Treat any network-level error as a dead link (job closed)
-    if (errMsg.includes('net::') || 
-        errMsg.includes('err_') || 
-        errMsg.includes('dns') || 
-        errMsg.includes('timeout') ||
-        errMsg.includes('unreachable') ||
-        errMsg.includes('not resolved')) {
-      return {
-        jobId: job.id,
-        url: job.applyUrl,
-        status: "closed",
-        reason: `Site unreachable: ${error.message}`
-      };
-    }
-
+    // If the browser fails to navigate, load, or evaluate the page for ANY reason
+    // (DNS issue, timeout, browser crash, bot protection blocking), we assume the job is unreachable.
     return {
       jobId: job.id,
       url: job.applyUrl,
-      status: "failed", // Infrastructure errors like "Target closed" stay as failed so they retry
-      reason: error.message || "Unknown error during Puppeteer sweep"
+      status: "closed",
+      reason: `Site unreachable or error: ${error.message}`
     };
   } finally {
     // Make sure we close the page to free up resources

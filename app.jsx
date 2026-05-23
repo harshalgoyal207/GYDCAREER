@@ -38,7 +38,7 @@ function App() {
 
   // Fetch active jobs from Next.js API in the background
   useEffect(() => {
-    fetch("/api/jobs")
+    fetch(`/api/jobs?t=${Date.now()}`, { cache: "no-store" })
       .then(res => res.json())
       .then(res => {
         if (res.success && res.data) {
