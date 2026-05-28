@@ -52,7 +52,7 @@ export async function GET(req: Request) {
 
     if (sweep || action === "scan") {
       console.log("[API] Manual sweep triggered from admin panel (dryRun)...");
-      const sweepResult = await runJobCheckerSweep(3, true); // dryRun = true
+      const sweepResult = await runJobCheckerSweep(20, true); // dryRun = true
       return NextResponse.json({
         success: true,
         message: "Job checker scan completed successfully.",

@@ -1,6 +1,3 @@
-import puppeteer from "puppeteer-core";
-import chromium from "@sparticuz/chromium";
-import fs from "fs";
 import connectToDatabase from "@/lib/mongodb";
 import Job, { IJob } from "@/models/Job";
 import { LocalDb } from "@/lib/localDb";
@@ -23,24 +20,6 @@ const CLOSED_KEYWORDS = [
   "applications are now closed"
 ];
 
-// Helper to determine the best local Chrome/Edge path on Windows, or use Sparticuz Chromium in cloud
-async function getExecutablePath(): Promise<string> {
-  if (process.platform === "win32") {
-    const paths = [
-      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-      "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
-    ];
-    for (const p of paths) {
-      if (fs.existsSync(p)) {
-        return p;
-      }
-    }
-  }
-  // Fallback / Production Cloud environment
-  return await chromium.executablePath();
-}
-
 export interface CheckResult {
   jobId: string;
   url: string;
@@ -51,46 +30,49 @@ export interface CheckResult {
 }
 
 /**
- * Checks a single job URL using Puppeteer.
+ * Checks a single job URL using native fetch (Fast and Efficient)
  */
-export async function checkJobStatus(job: IJob, browser: any): Promise<CheckResult> {
-  const page = await browser.newPage();
-  
-  // Set custom user agent to prevent bot blocking
-  await page.setUserAgent(
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-  );
-  
-  // Set a standard viewport
-  await page.setViewport({ width: 1280, height: 800 });
+export async function checkJobStatus(job: IJob): Promise<CheckResult> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
 
   try {
-    console.log(`[CHECKER] Visiting Job: "${job.title}" at ${job.company} (${job.applyUrl})`);
+    console.log(`[CHECKER] Fetching Job: "${job.title}" at ${job.company} (${job.applyUrl})`);
     
-    // Navigate with a generous timeout
-    const response = await page.goto(job.applyUrl, {
-      waitUntil: "domcontentloaded",
-      timeout: 30000 // 30 second timeout
+    const response = await fetch(job.applyUrl, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.5",
+        "Connection": "keep-alive",
+        "Upgrade-Insecure-Requests": "1"
+      },
+      redirect: 'follow'
     });
 
-    if (!response) {
-      return {
-        jobId: job.id,
-        url: job.applyUrl,
-        status: "closed",
-        reason: "No response received (network or DNS error)"
-      };
-    }
+    clearTimeout(timeoutId);
 
-    const statusCode = response.status();
-    const finalUrl = page.url();
+    const statusCode = response.status;
+    const finalUrl = response.url;
 
     // 1. Detect HTTP errors (404, 410, etc.)
     if (statusCode >= 400) {
+      if (statusCode === 404 || statusCode === 410) {
+        return {
+          jobId: job.id,
+          url: job.applyUrl,
+          status: "closed",
+          statusCode,
+          reason: `HTTP Error ${statusCode} (Not Found / Gone)`,
+          finalUrl
+        };
+      }
+      // If it's 403 Forbidden or 500, we don't assume closed, but failed to check
       return {
         jobId: job.id,
         url: job.applyUrl,
-        status: "closed",
+        status: "failed",
         statusCode,
         reason: `HTTP Error ${statusCode}`,
         finalUrl
@@ -98,45 +80,41 @@ export async function checkJobStatus(job: IJob, browser: any): Promise<CheckResu
     }
 
     // 2. Detect Redirection to generic pages (e.g. redirected to /careers, /jobs, or homepage)
-    const originalUrlObj = new URL(job.applyUrl);
-    const finalUrlObj = new URL(finalUrl);
+    try {
+      const originalUrlObj = new URL(job.applyUrl);
+      const finalUrlObj = new URL(finalUrl);
 
-    // If redirected to home page or general listings page
-    if (
-      originalUrlObj.pathname.length > 5 && // Original URL had a specific path
-      (finalUrlObj.pathname === "/" || 
-       finalUrlObj.pathname === "/careers" || 
-       finalUrlObj.pathname === "/jobs" ||
-       finalUrlObj.pathname.endsWith("/expired")) &&
-      originalUrlObj.pathname !== finalUrlObj.pathname
-    ) {
-      return {
-        jobId: job.id,
-        url: job.applyUrl,
-        status: "closed",
-        statusCode,
-        reason: `Redirected from specific role to generic portal: ${finalUrl}`,
-        finalUrl
-      };
+      // If redirected to home page or general listings page
+      if (
+        originalUrlObj.pathname.length > 5 && // Original URL had a specific path
+        (finalUrlObj.pathname === "/" || 
+         finalUrlObj.pathname === "/careers" || 
+         finalUrlObj.pathname === "/jobs" ||
+         finalUrlObj.pathname.endsWith("/expired")) &&
+        originalUrlObj.pathname !== finalUrlObj.pathname
+      ) {
+        return {
+          jobId: job.id,
+          url: job.applyUrl,
+          status: "closed",
+          statusCode,
+          reason: `Redirected from specific role to generic portal: ${finalUrl}`,
+          finalUrl
+        };
+      }
+    } catch (e) {
+      // Ignore URL parsing errors
     }
 
-    // Wait 1.5 seconds for any final dynamic rendering (AJAX loads, etc.)
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    // Extract text from HTML
+    const html = await response.text();
+    // Very basic HTML to text: remove scripts and styles, then strip tags
+    const text = html
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
+      .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ');
 
-    // Extract visible page text
-    const pageText: string = await page.evaluate(() => {
-      // Get visible text content from body, stripping script/style tags
-      const body = document.body;
-      if (!body) return "";
-      
-      const clone = body.cloneNode(true) as HTMLElement;
-      const scripts = clone.querySelectorAll("script, style, iframe, noscript, nav, footer");
-      scripts.forEach(s => s.remove());
-      
-      return clone.innerText || clone.textContent || "";
-    });
-
-    const normalizedText = pageText.toLowerCase().replace(/\s+/g, " ");
+    const normalizedText = text.toLowerCase().replace(/\s+/g, " ");
 
     // 3. Search text for closed job keywords
     for (const keyword of CLOSED_KEYWORDS) {
@@ -162,27 +140,24 @@ export async function checkJobStatus(job: IJob, browser: any): Promise<CheckResu
     };
 
   } catch (error: any) {
+    clearTimeout(timeoutId);
     console.error(`[CHECKER] Error checking job ${job.id}:`, error.message);
     
-    // If the browser fails to navigate, load, or evaluate the page for ANY reason
-    // (DNS issue, timeout, browser crash, bot protection blocking), we assume the job is unreachable.
+    // If we can't reach the site, return failed (instead of closed) so we don't falsely purge jobs during network outages
     return {
       jobId: job.id,
       url: job.applyUrl,
-      status: "closed",
+      status: "failed",
       reason: `Site unreachable or error: ${error.message}`
     };
-  } finally {
-    // Make sure we close the page to free up resources
-    await page.close().catch(() => {});
   }
 }
 
 /**
  * Runs a sweep over all active jobs in MongoDB.
- * Checks them in parallel batches for memory optimization.
+ * Checks them in parallel batches using fast native fetch.
  */
-export async function runJobCheckerSweep(concurrencyLimit: number = 3, dryRun: boolean = false): Promise<{
+export async function runJobCheckerSweep(concurrencyLimit: number = 20, dryRun: boolean = false): Promise<{
   totalChecked: number;
   closedCount: number;
   failedCount: number;
@@ -195,117 +170,100 @@ export async function runJobCheckerSweep(concurrencyLimit: number = 3, dryRun: b
     ? await LocalDb.find({ status: "active" })
     : await Job.find({ status: "active" });
 
-  console.log(`[CHECKER] Starting sweep of ${activeJobs.length} active jobs... (dryRun=${dryRun})`);
+  console.log(`[CHECKER] Starting fast sweep of ${activeJobs.length} active jobs... (dryRun=${dryRun}, concurrency=${concurrencyLimit})`);
 
   if (activeJobs.length === 0) {
     return { totalChecked: 0, closedCount: 0, failedCount: 0, results: [] };
   }
 
-  const executablePath = await getExecutablePath();
-  const launchArgs = process.platform === "win32" 
-    ? [] 
-    : chromium.args;
-
-  const browser = await puppeteer.launch({
-    args: [...launchArgs, "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
-    executablePath,
-    headless: true
-  });
-
   const results: CheckResult[] = [];
   let closedCount = 0;
   let failedCount = 0;
 
-  try {
-    // Process jobs in batches for concurrency control and memory protection
-    for (let i = 0; i < activeJobs.length; i += concurrencyLimit) {
-      const batch = activeJobs.slice(i, i + concurrencyLimit);
-      console.log(`[CHECKER] Processing batch ${Math.floor(i / concurrencyLimit) + 1} of ${Math.ceil(activeJobs.length / concurrencyLimit)}...`);
+  // Process jobs in batches for concurrency control
+  for (let i = 0; i < activeJobs.length; i += concurrencyLimit) {
+    const batch = activeJobs.slice(i, i + concurrencyLimit);
+    console.log(`[CHECKER] Processing batch ${Math.floor(i / concurrencyLimit) + 1} of ${Math.ceil(activeJobs.length / concurrencyLimit)}...`);
+    
+    const batchPromises = batch.map(async (job: any) => {
+      // Retry logic: try checking up to 2 times if failure occurs due to timeout or network glitch
+      let check = await checkJobStatus(job);
+      if (check.status === "failed") {
+        console.log(`[CHECKER] Retrying job ${job.id} once due to failed status...`);
+        await new Promise((resolve) => setTimeout(resolve, 2000)); // wait 2s before retry
+        check = await checkJobStatus(job);
+      }
+      // Include full job object in the returned result for frontend display
+      return { job, check: { ...check, jobTitle: job.title, jobCompany: job.company } };
+    });
+
+    const batchResults = await Promise.all(batchPromises);
+
+    // Update database status for each job in the batch
+    for (const { job, check } of batchResults) {
+      results.push(check);
       
-      const batchPromises = batch.map(async (job: any) => {
-        // Retry logic: try checking up to 2 times if failure occurs due to timeout or network glitch
-        let check = await checkJobStatus(job, browser);
-        if (check.status === "failed") {
-          console.log(`[CHECKER] Retrying job ${job.id} once due to failed status...`);
-          await new Promise((resolve) => setTimeout(resolve, 3000)); // wait 3s before retry
-          check = await checkJobStatus(job, browser);
-        }
-        // Include full job object in the returned result for frontend display
-        return { job, check: { ...check, jobTitle: job.title, jobCompany: job.company } };
-      });
-
-      const batchResults = await Promise.all(batchPromises);
-
-      // Update database status for each job in the batch
-      for (const { job, check } of batchResults) {
-        results.push(check);
+      if (check.status === "closed") {
+        closedCount++;
+        console.log(`[CHECKER] ❌ Job "${job.title}" at ${job.company} detected as CLOSED. Reason: ${check.reason}`);
         
-        if (check.status === "closed") {
-          closedCount++;
-          console.log(`[CHECKER] ❌ Job "${job.title}" at ${job.company} detected as CLOSED. Reason: ${check.reason}`);
-          
-          if (!dryRun) {
-            if (global.useLocalFallback) {
-              await LocalDb.updateOne(
-                { id: job.id },
-                {
-                  $set: {
-                    status: "closed",
-                    active: false,
-                    lastCheckedAt: new Date(),
-                    detectionReason: check.reason
-                  }
+        if (!dryRun) {
+          if (global.useLocalFallback) {
+            await LocalDb.updateOne(
+              { id: job.id },
+              {
+                $set: {
+                  status: "closed",
+                  active: false,
+                  lastCheckedAt: new Date(),
+                  detectionReason: check.reason
                 }
-              );
-            } else {
-              await Job.updateOne(
-                { id: job.id },
-                {
-                  $set: {
-                    status: "closed",
-                    active: false, // hide from default queries
-                    lastCheckedAt: new Date(),
-                    detectionReason: check.reason
-                  }
+              }
+            );
+          } else {
+            await Job.updateOne(
+              { id: job.id },
+              {
+                $set: {
+                  status: "closed",
+                  active: false, // hide from default queries
+                  lastCheckedAt: new Date(),
+                  detectionReason: check.reason
                 }
-              );
-            }
+              }
+            );
           }
-        } else if (check.status === "active") {
-          // Update last checked timestamp
-          if (!dryRun) {
-            if (global.useLocalFallback) {
-              await LocalDb.updateOne(
-                { id: job.id },
-                {
-                  $set: {
-                    lastCheckedAt: new Date(),
-                    detectionReason: "Verified active"
-                  }
-                }
-              );
-            } else {
-              await Job.updateOne(
-                { id: job.id },
-                {
-                  $set: {
-                    lastCheckedAt: new Date(),
-                    detectionReason: "Verified active"
-                  }
-                }
-              );
-            }
-          }
-        } else {
-          failedCount++;
-          console.warn(`[CHECKER] ⚠️ Job "${job.title}" check failed. Reason: ${check.reason}`);
         }
+      } else if (check.status === "active") {
+        // Update last checked timestamp
+        if (!dryRun) {
+          if (global.useLocalFallback) {
+            await LocalDb.updateOne(
+              { id: job.id },
+              {
+                $set: {
+                  lastCheckedAt: new Date(),
+                  detectionReason: "Verified active"
+                }
+              }
+            );
+          } else {
+            await Job.updateOne(
+              { id: job.id },
+              {
+                $set: {
+                  lastCheckedAt: new Date(),
+                  detectionReason: "Verified active"
+                }
+              }
+            );
+          }
+        }
+      } else {
+        failedCount++;
+        console.warn(`[CHECKER] ⚠️ Job "${job.title}" check failed. Reason: ${check.reason}`);
       }
     }
-  } finally {
-    // Always clean up browser to prevent headless chrome process leaks!
-    await browser.close().catch(() => {});
-    console.log("[CHECKER] Browser instance closed safely.");
   }
 
   // Automatically purge closed jobs if any were detected in this sweep
