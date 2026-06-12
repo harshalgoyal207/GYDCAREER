@@ -30,6 +30,10 @@ const Icon = ({ name, size = 16, stroke = 1.6, ...rest }) => {
     eye:       <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
     eyeOff:    <><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" /><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" /><path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" /><line x1="2" y1="2" x2="22" y2="22" /></>,
     logOut:    <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></>,
+    mail:      <><rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></>,
+    phone:     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />,
+    linkedin:  <><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" /><rect width="4" height="12" x="2" y="9" /><circle cx="4" cy="4" r="2" /></>,
+    instagram: <><rect width="20" height="20" x="2" y="2" rx="5" ry="5" /><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" /><line x1="17.5" x2="17.51" y1="6.5" y2="6.5" /></>,
 
     download:  <><path d="M12 4v12" /><path d="m6 12 6 6 6-6" /><path d="M4 20h16" /></>,
     settings:  <><circle cx="12" cy="12" r="3" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></>,
@@ -490,8 +494,22 @@ const Footer = () => (
             <li><a href="#">About</a></li>
             <li><a href="#">Press</a></li>
             <li><a href="#">Careers</a></li>
-            <li><a href="#">Contact</a></li>
           </ul>
+          <h6 style={{ marginTop: 24, marginBottom: 12 }}>Contact Us</h6>
+          <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
+            <a href="mailto:info@gyd-mobility.com" title="Email" style={{ display: "inline-flex", color: "var(--navy-600)" }}>
+              <Icon name="mail" size={20} />
+            </a>
+            <a href="tel:8796778734" title="Phone" style={{ display: "inline-flex", color: "var(--navy-600)" }}>
+              <Icon name="phone" size={20} />
+            </a>
+            <a href="https://www.linkedin.com/company/gydmobility/" target="_blank" rel="noreferrer" title="LinkedIn" style={{ display: "inline-flex", color: "var(--navy-600)" }}>
+              <Icon name="linkedin" size={20} />
+            </a>
+            <a href="https://www.instagram.com/gyd_mobility?utm_source=ig_web_button_share_sheet&igsh=ZDNlZDc0MzIxNw==" target="_blank" rel="noreferrer" title="Instagram" style={{ display: "inline-flex", color: "var(--navy-600)" }}>
+              <Icon name="instagram" size={20} />
+            </a>
+          </div>
         </div>
       </div>
       <div className="legal">
